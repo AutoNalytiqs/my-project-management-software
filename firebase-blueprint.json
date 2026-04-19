@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "Metadata for a project in the portfolio and management software.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "The title of the project" },
+        "description": { "type": "string", "description": "Detailed project description" },
+        "status": { "type": "string", "enum": ["planning", "in-progress", "completed", "archived"] },
+        "progress": { "type": "number", "description": "Completion percentage 0-100" },
+        "ownerId": { "type": "string", "description": "UID of the user who owns the project" },
+        "isPublic": { "type": "boolean", "description": "Whether this project is visible on the portfolio" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "mqttTopic": { "type": "string", "description": "Associated MQTT topic for real-time updates" }
+      },
+      "required": ["name", "status", "progress", "ownerId", "isPublic"]
+    },
+    "ProjectFile": {
+      "title": "Project File",
+      "description": "Metadata for files attached to projects.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Original filename" },
+        "url": { "type": "string", "description": "Firebase Storage download URL" },
+        "size": { "type": "number", "description": "File size in bytes" },
+        "type": { "type": "string", "description": "MIME type" },
+        "projectId": { "type": "string", "description": "ID of the associated project" },
+        "uploaderId": { "type": "string", "description": "UID of the user who uploaded the file" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "url", "projectId", "uploaderId"]
+    }
+  },
+  "firestore": {
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Root collection for all projects."
+    },
+    "/projects/{projectId}/files/{fileId}": {
+      "schema": "ProjectFile",
+      "description": "Files attached to a specific project."
+    }
+  }
+}

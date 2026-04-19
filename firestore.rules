@@ -1,0 +1,87 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 0.1 Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Global file access for collection group queries
+    match /{path=**}/files/{fileId} {
+      allow read: if isSignedIn() && resource.data.uploaderId == request.auth.uid;
+    }
+
+    // 1. Projects Collection
+    match /projects/{projectId} {
+      function isValidProject(data) {
+        return data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+               data.status in ['planning', 'in-progress', 'completed', 'archived'] &&
+               data.progress is number && data.progress >= 0 && data.progress <= 100 &&
+               data.ownerId == request.auth.uid &&
+               data.isPublic is bool &&
+               (data.get('description', '') is string) &&
+               (data.get('mqttTopic', '') is string);
+      }
+
+      // Public reads for portfolio, private reads for owners
+      allow get: if (resource.data.isPublic == true) || isOwner(resource.data.ownerId);
+      allow list: if (resource.data.isPublic == true) || isOwner(resource.data.ownerId);
+
+      allow create: if isVerifiedUser() && isValidId(projectId) && isValidProject(request.resource.data) &&
+                      request.resource.data.createdAt == request.time;
+      
+      allow update: if isVerifiedUser() && isOwner(resource.data.ownerId) && isValidProject(request.resource.data) &&
+                      request.resource.data.ownerId == resource.data.ownerId &&
+                      request.resource.data.createdAt == resource.data.createdAt &&
+                      request.resource.data.updatedAt == request.time &&
+                      (
+                        // Allow updates to progress, status, name, etc.
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'name', 'description', 'status', 'progress', 'isPublic', 'updatedAt', 'mqttTopic'
+                        ])
+                      );
+
+      allow delete: if isVerifiedUser() && isOwner(resource.data.ownerId);
+
+      // 2. Project Files Subcollection
+      match /files/{fileId} {
+        function isValidFile(data) {
+          return data.name is string && data.name.size() > 0 &&
+                 data.url is string && data.url.size() > 0 &&
+                 data.projectId == projectId &&
+                 data.uploaderId == request.auth.uid;
+        }
+
+        // Access to files follows project access
+        allow read: if (get(/databases/$(database)/documents/projects/$(projectId)).data.isPublic == true) || 
+                       isOwner(get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId);
+
+        allow create: if isVerifiedUser() && 
+                        isOwner(get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId) &&
+                        isValidId(fileId) && isValidFile(request.resource.data) &&
+                        request.resource.data.createdAt == request.time;
+
+        allow update: if false; // Files are typically immutable metadata once uploaded, or just deletion-eligible
+
+        allow delete: if isVerifiedUser() && isOwner(resource.data.uploaderId);
+      }
+    }
+  }
+}

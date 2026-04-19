@@ -1,0 +1,6 @@
+{
+  "name": "Remix: AutoNalytic management",
+  "description": "Elite commercial project management platform featuring real-time telemetry via MQTT, integrated asset repository, and high-density performance tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
